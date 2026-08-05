@@ -471,4 +471,24 @@ suite("Table formatter.", () => {
             ],
             new Selection(0, 0, 0, 0));
     });
+
+    test("Wide symbols in table cells", () => {
+        return testCommand('editor.action.formatDocument',
+            [
+                '| 阶段 | 状态 |',
+                '| --- | --- |',
+                '| 需求定义 | ✅ 完成 |',
+                '| 测试 | ⬜ 待开始 |',
+                '| 方向 | ↑↓←→ |'
+            ],
+            new Selection(0, 0, 0, 0),
+            [
+                '| 阶段     | 状态      |',
+                '| -------- | --------- |',
+                '| 需求定义 | ✅ 完成   |',
+                '| 测试     | ⬜ 待开始 |',
+                '| 方向     | ↑↓←→  |'
+            ],
+            new Selection(0, 0, 0, 0));
+    });
 });
