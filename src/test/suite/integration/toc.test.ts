@@ -1,6 +1,7 @@
-import { Selection } from "vscode";
+import * as assert from "assert";
+import { commands, Position, Range, Selection } from "vscode";
 import { resetConfiguration, updateConfiguration } from "../util/configuration";
-import { testCommand, Test_Md_File_Path } from "../util/generic";
+import { openDocument, testCommand, Test_Md_File_Path } from "../util/generic";
 
 suite("TOC.", () => {
     suiteSetup(async () => {
@@ -788,5 +789,309 @@ suite("TOC.", () => {
             new Selection(0, 0, 0, 0)
         );
         await resetConfiguration();
+    });
+
+    test("Inline config block: minLevel and maxLevel", () => {
+        return testCommand('markdown.extension.toc.create',
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tminLevel=2',
+                '\tmaxLevel=3',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                '# Section 1',
+                '',
+                '## Section 1.1',
+                '',
+                '### Section 1.1.1',
+                '',
+                '#### Section 1.1.1.1',
+                '',
+                ''
+            ],
+            new Selection(13, 0, 13, 0),
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tminLevel=2',
+                '\tmaxLevel=3',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                '# Section 1',
+                '',
+                '## Section 1.1',
+                '',
+                '### Section 1.1.1',
+                '',
+                '#### Section 1.1.1.1',
+                '',
+                '- [Section 1.1](#section-11)',
+                '  - [Section 1.1.1](#section-111)',
+                ''
+            ],
+            new Selection(15, 0, 15, 0));
+    });
+
+    test("Inline config block: anchor=true inserts anchors into headings", () => {
+        return testCommand('markdown.extension.toc.create',
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tanchor=true',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                '# Section 1',
+                '',
+                '## Section 1.1',
+                '',
+                ''
+            ],
+            new Selection(8, 0, 8, 0),
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tanchor=true',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                "# <a name='section-1'></a>Section 1",
+                '',
+                "## <a name='section-11'></a>Section 1.1",
+                '',
+                '- [Section 1](#section-1)',
+                '  - [Section 1.1](#section-11)',
+                ''
+            ],
+            new Selection(10, 0, 10, 0));
+    });
+
+    test("Inline config block: anchored TOC update is idempotent", () => {
+        const lines = [
+            '<!-- vscode-markdown-toc-config',
+            '\tanchor=true',
+            '\t/vscode-markdown-toc-config -->',
+            '',
+            "# <a name='section-1'></a>Section 1",
+            '',
+            "## <a name='section-11'></a>Section 1.1",
+            '',
+            '- [Section 1](#section-1)',
+            '  - [Section 1.1](#section-11)',
+            '',
+        ];
+        return testCommand('markdown.extension.toc.update',
+            lines,
+            new Selection(0, 0, 0, 0),
+            lines,
+            new Selection(0, 0, 0, 0));
+    });
+
+    test("Inline config block: update refreshes anchors after a heading rename", () => {
+        return testCommand('markdown.extension.toc.update',
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tanchor=true',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                "# <a name='section-1'></a>Section 1",
+                '',
+                "## <a name='old-name'></a>New name",
+                '',
+                '- [Section 1](#section-1)',
+                '  - [Old name](#old-name)',
+                '',
+            ],
+            new Selection(0, 0, 0, 0),
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tanchor=true',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                "# <a name='section-1'></a>Section 1",
+                '',
+                "## <a name='new-name'></a>New name",
+                '',
+                '- [Section 1](#section-1)',
+                '  - [New name](#new-name)',
+                '',
+            ],
+            new Selection(0, 0, 0, 0));
+    });
+
+    test("Inline config block: duplicate headings get unique anchors", () => {
+        return testCommand('markdown.extension.toc.create',
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tanchor=true',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                '# Section',
+                '',
+                '# Section',
+                '',
+                ''
+            ],
+            new Selection(8, 0, 8, 0),
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tanchor=true',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                "# <a name='section'></a>Section",
+                '',
+                "# <a name='section-1'></a>Section",
+                '',
+                '- [Section](#section)',
+                '- [Section](#section-1)',
+                ''
+            ],
+            new Selection(10, 0, 10, 0));
+    });
+
+    test("`toc.insertAnchor` setting", async () => {
+        await updateConfiguration({ config: [["markdown.extension.toc.insertAnchor", true]] });
+        await testCommand('markdown.extension.toc.create',
+            [
+                '# Section 1',
+                '',
+                ''
+            ],
+            new Selection(2, 0, 2, 0),
+            [
+                "# <a name='section-1'></a>Section 1",
+                '',
+                '- [Section 1](#section-1)',
+                ''
+            ],
+            new Selection(3, 0, 3, 0));
+        await resetConfiguration();
+    });
+
+    test("Inline config block: numbering=true adds section numbers", () => {
+        return testCommand('markdown.extension.toc.create',
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tnumbering=true',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                '# Section 1',
+                '',
+                '## Section 1.1',
+                '',
+                ''
+            ],
+            new Selection(8, 0, 8, 0),
+            [
+                '<!-- vscode-markdown-toc-config',
+                '\tnumbering=true',
+                '\t/vscode-markdown-toc-config -->',
+                '',
+                '# 1. Section 1',
+                '',
+                '## 1.1. Section 1.1',
+                '',
+                '- [1. Section 1](#1-section-1)',
+                '  - [1.1. Section 1.1](#11-section-11)',
+                ''
+            ],
+            new Selection(10, 0, 10, 0));
+    });
+
+    test("`toc.autoSectionNumbers` setting", async () => {
+        await updateConfiguration({ config: [["markdown.extension.toc.autoSectionNumbers", true]] });
+        await testCommand('markdown.extension.toc.update',
+            [
+                '# Section 1',
+                '',
+                '## Section 1.1',
+                '',
+                '- [Section 1](#section-1)',
+                '  - [Section 1.1](#section-11)',
+                '',
+            ],
+            new Selection(0, 0, 0, 0),
+            [
+                '# 1. Section 1',
+                '',
+                '## 1.1. Section 1.1',
+                '',
+                '- [1. Section 1](#1-section-1)',
+                '  - [1.1. Section 1.1](#11-section-11)',
+                '',
+            ],
+            new Selection(0, 0, 0, 0));
+        await resetConfiguration();
+    });
+
+    test("Inline config block: autoSave=true saves the document", async () => {
+        const [document, editor] = await openDocument(Test_Md_File_Path);
+
+        try {
+            await editor.edit(editBuilder => {
+                const fullRange = new Range(new Position(0, 0), document.positionAt(document.getText().length));
+                editBuilder.delete(fullRange);
+                editBuilder.insert(new Position(0, 0), [
+                    '<!-- vscode-markdown-toc-config',
+                    '\tautoSave=true',
+                    '\t/vscode-markdown-toc-config -->',
+                    '',
+                    '# Section 1',
+                    '',
+                    ''
+                ].join('\n'));
+            });
+            editor.selection = new Selection(6, 0, 6, 0);
+
+            await commands.executeCommand('markdown.extension.toc.create');
+
+            assert.strictEqual(document.isDirty, false);
+        } finally {
+            // The command saved the file. Restore it, so that the fixture stays clean on disk.
+            await editor.edit(editBuilder => {
+                const fullRange = new Range(new Position(0, 0), document.positionAt(document.getText().length));
+                editBuilder.delete(fullRange);
+            });
+            await document.save();
+        }
+    });
+
+    test("Legacy vscode-markdown-toc document round-trip", () => {
+        return testCommand('markdown.extension.toc.update',
+            [
+                '<!-- vscode-markdown-toc -->',
+                '* [Summary](#Summary)',
+                '* [Features](#Features)',
+                '',
+                '<!-- vscode-markdown-toc-config',
+                '\tnumbering=false',
+                '\tautoSave=false',
+                '\tanchor=true',
+                '\t/vscode-markdown-toc-config -->',
+                '<!-- /vscode-markdown-toc -->',
+                '',
+                "## <a name='Summary'></a>Summary",
+                '',
+                'Text.',
+                '',
+                "## <a name='Features'></a>Features",
+                '',
+            ],
+            new Selection(0, 0, 0, 0),
+            [
+                '<!-- vscode-markdown-toc -->',
+                '- [Summary](#summary)',
+                '- [Features](#features)',
+                '',
+                '<!-- vscode-markdown-toc-config',
+                '\tnumbering=false',
+                '\tautoSave=false',
+                '\tanchor=true',
+                '\t/vscode-markdown-toc-config -->',
+                '<!-- /vscode-markdown-toc -->',
+                '',
+                "## <a name='summary'></a>Summary",
+                '',
+                'Text.',
+                '',
+                "## <a name='features'></a>Features",
+                '',
+            ],
+            new Selection(0, 0, 0, 0));
     });
 });

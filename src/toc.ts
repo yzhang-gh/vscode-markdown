@@ -2,10 +2,11 @@
 
 import * as path from 'path';
 import * as stringSimilarity from 'string-similarity';
-import { CancellationToken, CodeLens, CodeLensProvider, commands, EndOfLine, ExtensionContext, languages, Position, Range, TextDocument, TextDocumentWillSaveEvent, TextEditor, Uri, window, workspace, WorkspaceEdit } from 'vscode';
+import { CancellationToken, CodeLens, CodeLensProvider, commands, EndOfLine, ExtensionContext, languages, Position, Range, TextDocument, TextDocumentWillSaveEvent, TextEditor, TextEditorEdit, Uri, window, workspace, WorkspaceEdit } from 'vscode';
 import { commonMarkEngine, mdEngine, Token } from './markdownEngine';
 import { isMdDocument, Document_Selector_Markdown, Regexp_Fenced_Code_Block } from "./util/generic";
 import { slugify } from "./util/slugify";
+import { parseTocInlineConfig } from "./util/tocInlineConfig";
 import type * as MarkdownSpec from "./contract/MarkdownSpec";
 import SlugifyMode from "./contract/SlugifyMode";
 
@@ -57,12 +58,12 @@ export interface IHeading extends IHeadingBase {
  * Workspace config
  */
 const docConfig = { tab: '  ', eol: '\r\n' };
-const tocConfig = { startDepth: 1, endDepth: 6, listMarker: '-', orderedList: false, updateOnSave: false, plaintext: false, tabSize: 2 };
+const tocConfig = { startDepth: 1, endDepth: 6, listMarker: '-', orderedList: false, updateOnSave: false, plaintext: false, tabSize: 2, anchor: false, numbering: false, autoSave: false };
 
 export function activate(context: ExtensionContext) {
     context.subscriptions.push(
         commands.registerCommand('markdown.extension.toc.create', createToc),
-        commands.registerCommand('markdown.extension.toc.update', updateToc),
+        commands.registerCommand('markdown.extension.toc.update', updateTocCommand),
         commands.registerCommand('markdown.extension.toc.addSecNumbers', addSectionNumbers),
         commands.registerCommand('markdown.extension.toc.removeSecNumbers', removeSectionNumbers),
         workspace.onWillSaveTextDocument(onWillSave),
@@ -81,11 +82,36 @@ async function createToc() {
 
     loadTocConfig(editor);
 
+    if (tocConfig.numbering) {
+        await workspace.applyEdit(createSectionNumbersEdit(editor.document));
+    }
+
     let toc = await generateTocText(editor.document);
     await editor.edit(function (editBuilder) {
+        if (tocConfig.anchor) {
+            addAnchorEdits(editor.document, editBuilder);
+        }
         editBuilder.delete(editor.selection);
         editBuilder.insert(editor.selection.active, toc);
     });
+
+    if (tocConfig.autoSave) {
+        await editor.document.save();
+    }
+}
+
+/**
+ * The `toc.update` command.
+ * Unlike `updateToc`, this also saves the document when the `autoSave` per-document option asks for it.
+ * (Saving must not happen on the "on save" code path, thus, this is a separate function.)
+ */
+async function updateTocCommand() {
+    await updateToc();
+
+    const editor = window.activeTextEditor;
+    if (tocConfig.autoSave && editor !== undefined && isMdDocument(editor.document)) {
+        await editor.document.save();
+    }
 }
 
 async function updateToc() {
@@ -98,11 +124,19 @@ async function updateToc() {
     loadTocConfig(editor);
 
     const doc = editor.document;
+
+    if (tocConfig.numbering) {
+        await workspace.applyEdit(createSectionNumbersEdit(doc));
+    }
+
     const tocRangesAndText = await detectTocRanges(doc);
     const tocRanges = tocRangesAndText[0];
     const newToc = tocRangesAndText[1];
 
     await editor.edit(editBuilder => {
+        if (tocConfig.anchor) {
+            addAnchorEdits(doc, editBuilder);
+        }
         for (const tocRange of tocRanges) {
             if (tocRange !== null) {
                 const oldToc = doc.getText(tocRange).replace(/\r?\n|\r/g, docConfig.eol);
@@ -130,18 +164,25 @@ function addSectionNumbers() {
 
     loadTocConfig(editor);
 
-    const doc = editor.document;
+    return workspace.applyEdit(createSectionNumbersEdit(editor.document));
+}
+
+/**
+ * Creates a workspace edit which adds (or refreshes) section numbers of the headings shown in the TOC.
+ * Requires `tocConfig` to be loaded (`loadTocConfig`).
+ */
+function createSectionNumbersEdit(doc: TextDocument): WorkspaceEdit {
+    const edit = new WorkspaceEdit();
     const toc: readonly Readonly<IHeadingBase>[] = getAllRootHeading(doc, true, true)
         .filter(i => i.canInToc && i.level >= tocConfig.startDepth && i.level <= tocConfig.endDepth);
 
     if (toc.length === 0) {
-        return;
+        return edit;
     }
 
     const startDepth = Math.max(tocConfig.startDepth, Math.min(...toc.map(h => h.level)));
 
     let secNumbers = [0, 0, 0, 0, 0, 0];
-    let edit = new WorkspaceEdit();
     toc.forEach(entry => {
         const level = entry.level;
         const lineNum = entry.lineIndex;
@@ -157,7 +198,7 @@ function addSectionNumbers() {
         edit.replace(doc.uri, doc.lineAt(lineNum).range, newText);
     });
 
-    return workspace.applyEdit(edit);
+    return edit;
 }
 
 function removeSectionNumbers() {
@@ -296,6 +337,30 @@ async function generateTocText(doc: TextDocument): Promise<string> {
 }
 
 /**
+ * Registers text edits which insert an HTML anchor (`<a name='...'></a>`) into every heading shown in the TOC.
+ * The anchor name is the same slug that TOC entries link to.
+ * @param doc The document.
+ * @param editBuilder The edit builder to register the text edits on.
+ */
+function addAnchorEdits(doc: TextDocument, editBuilder: TextEditorEdit): void {
+    const tocEntries: readonly Readonly<IHeading>[] = getAllTocEntry(doc, { respectMagicCommentOmit: true, respectProjectLevelOmit: true })
+        .filter(i => i.canInToc && i.level >= tocConfig.startDepth && i.level <= tocConfig.endDepth);
+
+    for (const entry of tocEntries) {
+        const line = doc.lineAt(entry.lineIndex);
+        const matches = /^( {0,3}#{1,6}[ \t]+)(.*)$/.exec(line.text);
+        if (matches === null) {
+            continue; // Not an ATX heading (e.g. setext). Skip.
+        }
+        const content = matches[2].replace(/<a name=['"][^'"]*['"]><\/a>[ \t]*/g, '');
+        const newText = `${matches[1]}<a name='${entry.slug}'></a>${content}`;
+        if (newText !== line.text) {
+            editBuilder.replace(line.range, newText);
+        }
+    }
+}
+
+/**
  * Returns an array of TOC ranges.
  * If no TOC is found, returns an empty array.
  * @param doc a TextDocument
@@ -427,6 +492,18 @@ function loadTocConfig(editor: TextEditor): void {
     tocConfig.listMarker = tocSectionCfg.get<string>('unorderedList.marker')!;
     tocConfig.plaintext = tocSectionCfg.get<boolean>('plaintext')!;
     tocConfig.updateOnSave = tocSectionCfg.get<boolean>('updateOnSave')!;
+
+    // Per-document overrides (`<!-- vscode-markdown-toc-config -->` comment block).
+    const inlineConfig = parseTocInlineConfig(editor.document.getText());
+    if (inlineConfig.minLevel !== undefined) {
+        tocConfig.startDepth = inlineConfig.minLevel;
+    }
+    if (inlineConfig.maxLevel !== undefined) {
+        tocConfig.endDepth = inlineConfig.maxLevel;
+    }
+    tocConfig.anchor = inlineConfig.anchor ?? tocSectionCfg.get<boolean>('insertAnchor')!;
+    tocConfig.numbering = inlineConfig.numbering ?? tocSectionCfg.get<boolean>('autoSectionNumbers')!;
+    tocConfig.autoSave = inlineConfig.autoSave ?? false;
 
     // Load workspace config
     docConfig.eol = editor.document.eol === EndOfLine.CRLF ? '\r\n' : '\n';

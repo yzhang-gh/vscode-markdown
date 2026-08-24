@@ -54,6 +54,8 @@ export interface IConfigurationKeyTypeMap {
     "theming.decoration.renderStrikethrough": boolean;
     "theming.decoration.renderTrailingSpace": boolean;
 
+    "toc.autoSectionNumbers": boolean;
+    "toc.insertAnchor": boolean;
     "toc.levels": string;
     /** To be superseded. */
     "toc.omittedFromToc": { [path: string]: string[] };
