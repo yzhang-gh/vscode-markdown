@@ -97,6 +97,30 @@ See full key binding list in the [keyboard shortcuts](#keyboard-shortcuts-1) sec
 
   <img src="https://github.com/yzhang-gh/vscode-markdown/raw/master/images/gifs/section-numbers.gif" alt="section numbers" width="768px">
 
+  You can also let the TOC commands manage section numbers for you with the `toc.autoSectionNumbers` setting, or per document (see below).
+
+- To insert an **HTML anchor** (`<a name='...'></a>`) into each heading when the TOC is created or updated (for renderers which do not generate heading IDs), use the `toc.insertAnchor` setting, or enable it per document (see below).
+
+- Some TOC options can be **overridden per document** with a config comment block, anywhere in the file. This is the same syntax as the [Markdown TOC](https://marketplace.visualstudio.com/items?itemName=joffreykern.markdown-toc) extension, so documents written for it keep working:
+
+  ```markdown
+  <!-- vscode-markdown-toc-config
+      numbering=true
+      autoSave=true
+      anchor=true
+      minLevel=2
+      maxLevel=4
+      /vscode-markdown-toc-config -->
+  ```
+
+  | Key         | Values            | Description                                                             |
+  | ----------- | ----------------- | ----------------------------------------------------------------------- |
+  | `numbering` | `true` or `false` | Add (and refresh) section numbers when creating or updating the TOC.    |
+  | `autoSave`  | `true` or `false` | Save the document after creating or updating the TOC via a command.     |
+  | `anchor`    | `true` or `false` | Insert an HTML anchor into each heading shown in the TOC.               |
+  | `minLevel`  | `1` to `6`        | Override the start of the `toc.levels` range for this document.         |
+  | `maxLevel`  | `1` to `6`        | Override the end of the `toc.levels` range for this document.           |
+
 - *In case you are seeing **unexpected TOC recognition**, you can add a `<!-- no toc -->` comment above the list*.
 
 ### List editing
@@ -226,6 +250,8 @@ Tip: also support the option `completion.root`
 | `markdown.extension.syntax.plainTheme`                     | `false`    | A distraction-free theme                                                                         |
 | `markdown.extension.tableFormatter.enabled`                | `true`     | Enable GFM table formatter                                                                       |
 | `markdown.extension.toc.slugifyMode`                       | `github`   | Slugify mode for TOC link generation (`vscode`, `github`, `gitlab` or `gitea`)                   |
+| `markdown.extension.toc.autoSectionNumbers`                | `false`    | Add (and refresh) section numbers when creating or updating the table of contents.               |
+| `markdown.extension.toc.insertAnchor`                      | `false`    | Insert an HTML anchor (`<a name='...'></a>`) into each heading shown in the table of contents.   |
 | `markdown.extension.toc.omittedFromToc`                    | `{}`       | Lists of headings to omit by project file (e.g. `{ "README.md": ["# Introduction"] }`)           |
 | `markdown.extension.toc.levels`                            | `1..6`     | Control the heading levels to show in the table of contents.                                     |
 | `markdown.extension.toc.orderedList`                       | `false`    | Use ordered list in the table of contents.                                                       |

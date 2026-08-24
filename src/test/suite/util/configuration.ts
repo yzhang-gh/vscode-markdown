@@ -6,6 +6,8 @@ import * as vscode from "vscode";
 export type IConfigurationRecord<T = unknown> = readonly [string, T];
 
 const Default_Config: readonly IConfigurationRecord[] = [
+    ["markdown.extension.toc.autoSectionNumbers", false],
+    ["markdown.extension.toc.insertAnchor", false],
     ["markdown.extension.toc.levels", "1..6"],
     ["markdown.extension.toc.unorderedList.marker", "-"],
     ["markdown.extension.toc.orderedList", false],

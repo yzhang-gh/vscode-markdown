@@ -560,6 +560,16 @@
                     "markdownDescription": "%config.theming.decoration.renderTrailingSpace.description%",
                     "scope": "application"
                 },
+                "markdown.extension.toc.autoSectionNumbers": {
+                    "type": "boolean",
+                    "default": false,
+                    "markdownDescription": "%config.toc.autoSectionNumbers.description%"
+                },
+                "markdown.extension.toc.insertAnchor": {
+                    "type": "boolean",
+                    "default": false,
+                    "markdownDescription": "%config.toc.insertAnchor.description%"
+                },
                 "markdown.extension.toc.levels": {
                     "type": "string",
                     "default": "1..6",

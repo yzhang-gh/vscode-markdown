@@ -1,3 +1,11 @@
+## Unreleased
+
+### New
+
+- [TOC] Support per-document TOC options via a `<!-- vscode-markdown-toc-config -->` comment block (`numbering`, `autoSave`, `anchor`, `minLevel`, `maxLevel`), compatible with the [Markdown TOC](https://marketplace.visualstudio.com/items?itemName=joffreykern.markdown-toc) extension.
+- [TOC] Add an option `toc.insertAnchor` which inserts an HTML anchor (`<a name='...'></a>`) into each heading when the TOC is created or updated.
+- [TOC] Add an option `toc.autoSectionNumbers` which adds (and refreshes) section numbers when the TOC is created or updated.
+
 ## 3.6.3 (2025.03.09)
 
 ### New
