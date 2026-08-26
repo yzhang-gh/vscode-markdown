@@ -1,7 +1,7 @@
 [package]
 name = "zola-slug"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 authors = ["hill <hill@hilll.dev>"]
 description = "expose slug to wasm"
 repository = "https://github.com/yzhang-gh/vscode-markdown/"
@@ -15,8 +15,8 @@ default = ["mini-alloc"]
 mini-alloc = ["dep:mini-alloc"]
 
 [dependencies]
-slug = "0.1.0"
-mini-alloc = { version = "0.4.2", optional = true }
+slug = "0.1.6"
+mini-alloc = { version = "1.0.0", optional = true }
 
 [profile.release]
 codegen-units = 1
@@ -32,7 +32,7 @@ split-debuginfo = "off"
 strip = "symbols"
 
 [package.metadata.wasm-pack.profile.release]
-wasm-opt = ['-Os']
+wasm-opt = ['-Os', '--enable-bulk-memory', '--enable-nontrapping-float-to-int']
 
 [package.metadata.wasm-pack.profile.release.wasm-bindgen]
 debug-js-glue = false
