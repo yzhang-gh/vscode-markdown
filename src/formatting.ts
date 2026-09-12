@@ -400,6 +400,96 @@ export function isSingleLink(text: string): boolean {
     return singleLinkRegex.test(text);
 }
 
+/** Matches the leading list marker and optional task-list checkbox of a line. */
+const listItemPrefixRegex = /^(\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/;
+
+/** Matches a thematic break, which shares its leading characters with list markers. */
+const thematicBreakRegex = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
+
+/**
+ * Returns the content range of every list-item line touched by the selection,
+ * excluding the list marker (and task-list checkbox), or undefined when the
+ * selection is not a list-item selection.
+ *
+ * Blank lines inside the selection are ignored. Anything else (a paragraph,
+ * heading, blockquote, thematic break, ...) makes the whole selection fall back
+ * to the default behavior.
+ */
+function getListItemContentRanges(document: TextDocument, selection: Selection): Range[] | undefined {
+    const ranges: Range[] = [];
+
+    for (let line = selection.start.line; line <= selection.end.line; line++) {
+        const lineText = document.lineAt(line).text;
+        if (lineText.trim() === '') {
+            continue;
+        }
+        if (thematicBreakRegex.test(lineText)) {
+            return undefined;
+        }
+
+        const match = listItemPrefixRegex.exec(lineText);
+        if (match === null) {
+            return undefined;
+        }
+
+        const contentStart = match[0].length;
+        const contentEnd = lineText.trimEnd().length;
+        const startCharacter = line === selection.start.line
+            ? Math.max(selection.start.character, contentStart)
+            : contentStart;
+        const endCharacter = line === selection.end.line
+            ? Math.min(selection.end.character, contentEnd)
+            : contentEnd;
+        if (startCharacter < endCharacter) {
+            ranges.push(new Range(line, startCharacter, line, endCharacter));
+        }
+    }
+
+    return ranges.length > 0 ? ranges : undefined;
+}
+
+/**
+ * Toggles `startPtn`/`endPtn` around the content of each selected list item,
+ * instead of around the whole selection.
+ *
+ * Wrapping a selection that spans several list items puts one marker before the
+ * first list marker and the other after the last item (`**- one\n- two**`).
+ * Emphasis cannot cross the block boundary between list items, so that Markdown
+ * is invalid. Wrapping each item's content keeps the markers inside one block.
+ *
+ * @returns true when the selection was handled, false to use the default behavior.
+ */
+function wrapListItemContent(editor: TextEditor, wsEdit: WorkspaceEdit, shifts: [Position, number][], newSelections: Selection[], i: number, selection: Selection, shift: number, startPtn: string, endPtn: string): boolean {
+    const ranges = getListItemContentRanges(editor.document, selection);
+    if (ranges === undefined) {
+        return false;
+    }
+
+    let lastDelta = 0;
+    for (const range of ranges) {
+        const text = editor.document.getText(range);
+        const wrapped = isWrapped(text, startPtn, endPtn);
+        lastDelta = wrapped
+            ? -(startPtn.length + endPtn.length)
+            : startPtn.length + endPtn.length;
+        wsEdit.replace(editor.document.uri, range, wrapped
+            ? text.slice(startPtn.length, text.length - endPtn.length)
+            : startPtn + text + endPtn);
+        shifts.push([range.end, lastDelta]);
+    }
+
+    // The start is unaffected (the first marker goes at or after it). The end
+    // only moves when the last edited line is also the last selected line.
+    const lastRange = ranges[ranges.length - 1];
+    const endDelta = lastRange.end.line === selection.end.line ? lastDelta : 0;
+    newSelections[i] = new Selection(
+        selection.start.with({ character: selection.start.character + shift }),
+        selection.end.with({ character: selection.end.character + shift + endDelta })
+    );
+
+    return true;
+}
+
 // Read PR #1052 before touching this please!
 function styleByWrapping(startPattern: string, endPattern = startPattern) {
     const editor = window.activeTextEditor!;
@@ -448,7 +538,9 @@ function styleByWrapping(startPattern: string, endPattern = startPattern) {
             }
         } else {
             // Text selected
-            wrapRange(editor, batchEdit, shifts, newSelections, i, shift, cursorPos, selection, true, startPattern, endPattern);
+            if (!wrapListItemContent(editor, batchEdit, shifts, newSelections, i, selection, shift, startPattern, endPattern)) {
+                wrapRange(editor, batchEdit, shifts, newSelections, i, shift, cursorPos, selection, true, startPattern, endPattern);
+            }
         }
     }
 

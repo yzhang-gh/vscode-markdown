@@ -81,6 +81,41 @@ suite("Formatting.", () => {
         );
     });
 
+    test("Toggle bold. List item selection wraps only the content", () => {
+        return testCommand('markdown.extension.editing.toggleBold',
+            ['- [ ] alpha'], new Selection(0, 0, 0, 11),
+            ['- [ ] **alpha**'], new Selection(0, 0, 0, 15)
+        );
+    });
+
+    test("Toggle bold. List item selection unwraps only the content", () => {
+        return testCommand('markdown.extension.editing.toggleBold',
+            ['- [ ] **alpha**'], new Selection(0, 0, 0, 15),
+            ['- [ ] alpha'], new Selection(0, 0, 0, 11)
+        );
+    });
+
+    test("Toggle bold. Each selected list item is wrapped individually", () => {
+        return testCommand('markdown.extension.editing.toggleBold',
+            ['- [ ] alpha', '- [ ] beta'], new Selection(0, 0, 1, 10),
+            ['- [ ] **alpha**', '- [ ] **beta**'], new Selection(0, 0, 1, 14)
+        );
+    });
+
+    test("Toggle bold. Each selected list item is unwrapped individually", () => {
+        return testCommand('markdown.extension.editing.toggleBold',
+            ['- [ ] **alpha**', '- [ ] **beta**'], new Selection(0, 0, 1, 14),
+            ['- [ ] alpha', '- [ ] beta'], new Selection(0, 0, 1, 10)
+        );
+    });
+
+    test("Toggle bold. Plain list items are wrapped individually", () => {
+        return testCommand('markdown.extension.editing.toggleBold',
+            ['- alpha', '- beta'], new Selection(0, 0, 1, 6),
+            ['- **alpha**', '- **beta**'], new Selection(0, 0, 1, 10)
+        );
+    });
+
     test("Toggle bold. Use `__`", async () => {
         await updateConfiguration({ config: [["markdown.extension.bold.indicator", "__"]] });
         await testCommand('markdown.extension.editing.toggleBold',
