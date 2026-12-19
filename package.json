@@ -72,6 +72,12 @@
         ],
         "commands": [
             {
+                "command": "markdown.extension.toc.changedSections",
+                "enablement": "resourceScheme == file && editorLangId =~ /^markdown$|^rmd$|^quarto$/",
+                "title": "%command.toc.changedSections.title%",
+                "category": "Markdown All in One"
+            },
+            {
                 "command": "markdown.extension.toc.create",
                 "enablement": "editorLangId =~ /^markdown$|^rmd$|^quarto$/",
                 "title": "%command.toc.create.title%",
@@ -677,6 +683,7 @@
         "test": "node ./out/test/runTest.js"
     },
     "dependencies": {
+        "@mattbusel/throng-review": "https://github.com/Mattbusel/throng/releases/download/review-npm-v0.2.0/mattbusel-throng-review-0.2.0.tgz",
         "@neilsustc/markdown-it-katex": "^1.0.0",
         "entities": "^3.0.1",
         "grapheme-splitter": "^1.0.4",
