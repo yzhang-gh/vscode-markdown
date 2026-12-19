@@ -1,8 +1,9 @@
 'use strict';
 
+import { changedSections } from './changedSections';
 import * as path from 'path';
 import * as stringSimilarity from 'string-similarity';
-import { CancellationToken, CodeLens, CodeLensProvider, commands, EndOfLine, ExtensionContext, languages, Position, Range, TextDocument, TextDocumentWillSaveEvent, TextEditor, Uri, window, workspace, WorkspaceEdit } from 'vscode';
+import { CancellationToken, CodeLens, CodeLensProvider, commands, extensions, Selection, EndOfLine, ExtensionContext, languages, Position, Range, TextDocument, TextDocumentWillSaveEvent, TextEditor, Uri, window, workspace, WorkspaceEdit } from 'vscode';
 import { commonMarkEngine, mdEngine, Token } from './markdownEngine';
 import { isMdDocument, Document_Selector_Markdown, Regexp_Fenced_Code_Block } from "./util/generic";
 import { slugify } from "./util/slugify";
@@ -61,6 +62,7 @@ const tocConfig = { startDepth: 1, endDepth: 6, listMarker: '-', orderedList: fa
 
 export function activate(context: ExtensionContext) {
     context.subscriptions.push(
+        commands.registerCommand('markdown.extension.toc.changedSections', goToChangedSection),
         commands.registerCommand('markdown.extension.toc.create', createToc),
         commands.registerCommand('markdown.extension.toc.update', updateToc),
         commands.registerCommand('markdown.extension.toc.addSecNumbers', addSectionNumbers),
@@ -716,5 +718,41 @@ class TocCodeLensProvider implements CodeLensProvider {
             }
             return lenses;
         });
+    }
+}
+
+async function goToChangedSection() {
+    const editor = window.activeTextEditor;
+    if (!editor || !isMdDocument(editor.document)) return;
+    const { document } = editor;
+    const { version, uri } = document;
+    if (document.isDirty || uri.scheme !== 'file') {
+        void window.showInformationMessage('Save the file before browsing changed sections.');
+        return;
+    }
+    interface GitExtension {
+        getAPI(version: 1): { getRepository(uri: Uri): { diffWithHEAD(path: string): Promise<string> } | null };
+    }
+    try {
+        const git = await extensions.getExtension<GitExtension>('vscode.git')?.activate();
+        const repo = git?.getAPI(1).getRepository(uri);
+        if (!repo) {
+            void window.showInformationMessage('Open a Markdown file in a Git repository.');
+            return;
+        }
+        const patch = await repo.diffWithHEAD(uri.fsPath);
+        if (editor !== window.activeTextEditor || version !== document.version) return;
+        const sections = changedSections(patch, getAllRootHeading(document));
+        if (!sections.length) {
+            void window.showInformationMessage('No added or modified lines since HEAD.');
+            return;
+        }
+        const choice = await window.showQuickPick(sections, { placeHolder: 'Go to the first edit in a section' });
+        if (!choice || editor !== window.activeTextEditor || version !== document.version || choice.line >= document.lineCount) return;
+        const start = new Position(choice.line, 0);
+        editor.selection = new Selection(start, start);
+        editor.revealRange(editor.selection);
+    } catch {
+        void window.showWarningMessage('Could not load changed Markdown sections.');
     }
 }

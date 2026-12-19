@@ -45,6 +45,10 @@ All you need for Markdown (keyboard shortcuts, table of contents, auto preview a
 
 See full key binding list in the [keyboard shortcuts](#keyboard-shortcuts-1) section
 
+### Go to Changed Section
+
+Save a tracked Markdown file and run **Markdown All in One: Go to Changed Section** to browse sections edited since HEAD. Each result jumps to the first added or modified line under that heading. The picker uses the built-in Git extension and the same heading parser as the table of contents. It includes edits before the first heading and skips deletion-only changes.
+
 ### Table of contents
 
 <p><img src="https://github.com/yzhang-gh/vscode-markdown/raw/master/images/toc.png" alt="toc" width="305px"></p>
