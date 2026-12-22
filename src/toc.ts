@@ -466,8 +466,16 @@ function createLinkText(raw: string, env: object): string {
         switch (token.type) {
             case "text":
                 return result + token.content.replace(/[&*<>\[\\\]_`]/g, "\\$&"); // Escape.
-            case "code_inline":
-                return result + token.markup + token.content + token.markup; // Emit as is.
+            case "code_inline": {
+                // The parser strips one surrounding space from non-space-only code spans.
+                // Restore padding if a delimiter would merge with a literal backtick or
+                // if the content itself begins and ends with a space.
+                const content = token.content;
+                const needsPadding = content.startsWith("`") || content.endsWith("`")
+                    || (content.startsWith(" ") && content.endsWith(" ") && /[^ ]/.test(content));
+                const padding = needsPadding ? " " : "";
+                return result + token.markup + padding + content + padding + token.markup;
+            }
             case "strong_open":
             case "strong_close":
             case "em_open":
