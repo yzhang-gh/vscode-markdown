@@ -625,6 +625,32 @@ suite("TOC.", () => {
             new Selection(18, 0, 18, 0));
     });
 
+    test("Preserve code span content in TOC links", () => {
+        return testCommand('markdown.extension.toc.create',
+            [
+                '# `` sql`...` ``',
+                '# `` `start ``',
+                '# `  padded  `',
+                '# `  `',
+                '',
+                ''
+            ],
+            new Selection(5, 0, 5, 0),
+            [
+                '# `` sql`...` ``',
+                '# `` `start ``',
+                '# `  padded  `',
+                '# `  `',
+                '',
+                '- [`` sql`...` ``](#sql)',
+                '- [`` `start ``](#start)',
+                '- [`  padded  `](#-padded-)',
+                '- [`  `](#--)',
+                '',
+            ],
+            new Selection(9, 0, 9, 0));
+    });
+
     test("Add section numbers", () => {
         return testCommand('markdown.extension.toc.addSecNumbers',
             [
