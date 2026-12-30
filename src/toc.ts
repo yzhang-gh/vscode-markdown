@@ -3,6 +3,7 @@
 import * as path from 'path';
 import * as stringSimilarity from 'string-similarity';
 import { CancellationToken, CodeLens, CodeLensProvider, commands, EndOfLine, ExtensionContext, languages, Position, Range, TextDocument, TextDocumentWillSaveEvent, TextEditor, Uri, window, workspace, WorkspaceEdit } from 'vscode';
+import { configManager } from "./configuration/manager";
 import { commonMarkEngine, mdEngine, Token } from './markdownEngine';
 import { isMdDocument, Document_Selector_Markdown, Regexp_Fenced_Code_Block } from "./util/generic";
 import { slugify } from "./util/slugify";
@@ -487,6 +488,33 @@ function createLinkText(raw: string, env: object): string {
     }, "");
 }
 
+// Blank only complete display math blocks, keeping source line numbers intact.
+// A line containing just "=" or "-" inside a formula is not a Setext underline.
+function maskDisplayMath(lines: string[]): void {
+    let start: number | undefined;
+    for (let i = 0; i < lines.length; i++) {
+        let line = lines[i];
+        if (start === undefined) {
+            const opening = /^ {0,3}\$\$(?!\$)/.exec(line);
+            if (!opening) {
+                continue;
+            }
+            start = i;
+            line = line.slice(opening[0].length);
+        }
+
+        // Match an unescaped pair, even before punctuation. Two backslashes cancel out.
+        const closing = /(?<![\\$])(?:\\\\)*\$\$(?!\$)[ \t]*/.exec(line);
+        if (closing) {
+            // A Setext title may start with inline math, e.g. "$$x$$ and $$y$$".
+            if (start !== i || closing.index + closing[0].length === line.length) {
+                lines.fill('', start, i + 1);
+            }
+            start = undefined;
+        }
+    }
+}
+
 //#region Public utility
 
 /**
@@ -507,7 +535,7 @@ export function getAllRootHeading(doc: TextDocument, respectMagicCommentOmit: bo
      * ==================
      * including:
      *
-     * 1. (easy) YAML front matter, tab to spaces, HTML comment, Markdown fenced code blocks
+     * 1. (easy) YAML front matter, tab to spaces, HTML comment, Markdown fenced code blocks, display math
      * 2. (complex) Setext headings to ATX headings
      * 3. Remove trailing space or tab characters.
      *
@@ -517,7 +545,8 @@ export function getAllRootHeading(doc: TextDocument, respectMagicCommentOmit: bo
      */
 
     // (easy)
-    const lines: string[] = doc.getText()
+    const text = doc.getText();
+    const lines: string[] = text
         .replace(/^---.+?(?:\r?\n)---(?=[ \t]*\r?\n)/s, replacer) //// Remove YAML front matter
         .replace(/^\t+/gm, (match: string) => '    '.repeat(match.length)) // <https://spec.commonmark.org/0.29/#tabs>
         .replace(/^( {0,3})<!--([^]*?)-->.*$/gm, (match: string, leading: string, content: string) => {
@@ -531,6 +560,10 @@ export function getAllRootHeading(doc: TextDocument, respectMagicCommentOmit: bo
         })
         .replace(Regexp_Fenced_Code_Block, replacer)                 //// Remove fenced code blocks (and #603, #675)
         .split(/\r?\n/g);
+
+    if (text.includes('$$') && configManager.get('math.enabled', doc.uri)) {
+        maskDisplayMath(lines);
+    }
 
     // Do transformations as many as possible in one loop, to save time.
     lines.forEach((lineText, i, arr) => {
