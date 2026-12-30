@@ -1,4 +1,4 @@
-import { Selection } from "vscode";
+import { Selection, workspace } from "vscode";
 import { resetConfiguration, updateConfiguration } from "../util/configuration";
 import { testCommand, Test_Md_File_Path } from "../util/generic";
 
@@ -623,6 +623,75 @@ suite("TOC.", () => {
                 '',
             ],
             new Selection(18, 0, 18, 0));
+    });
+
+    test("Ignore Setext underlines in display math when numbering sections (#1595)", () => {
+        const math = ['$$', '\\operatorname{A}(x)', '=', '$$'];
+        return testCommand('markdown.extension.toc.addSecNumbers',
+            ['## A', '## B', ...math, '### BB', '## C'],
+            new Selection(0, 0, 0, 0),
+            ['## 1. A', '## 2. B', ...math, '### 2.1. BB', '## 3. C'],
+            new Selection(0, 0, 0, 0));
+    });
+
+    test("Preserve display math when removing section numbers", () => {
+        const math = ['  $$x', 'a\\$$', '## 1. Keep', 'y$$'];
+        return testCommand('markdown.extension.toc.removeSecNumbers',
+            ['# 1. A', ...math, '## 1.1. B'],
+            new Selection(0, 0, 0, 0),
+            ['# A', ...math, '## B'],
+            new Selection(0, 0, 0, 0));
+    });
+
+    test("Keep only real Setext headings in the TOC with display math (#911)", () => {
+        const lines = [
+            '# One', '', '$$', 'x', '=', 'y', '$$', '',
+            '# Two', '', '$$', 'x', '-', 'y', '$$', '',
+            'Three', '=', '', 'Four', '-', '', ''
+        ];
+        return testCommand('markdown.extension.toc.create',
+            lines,
+            new Selection(lines.length - 1, 0, lines.length - 1, 0),
+            [
+                ...lines.slice(0, -1),
+                '- [One](#one)',
+                '- [Two](#two)',
+                '- [Three](#three)',
+                '  - [Four](#four)',
+                ''
+            ],
+            new Selection(lines.length + 3, 0, lines.length + 3, 0));
+    });
+
+    test("Distinguish a Setext title starting with math from a formula above a rule", () => {
+        return testCommand('markdown.extension.toc.addSecNumbers',
+            ['$$x$$ and $$y$$', '===', '', '$$z$$', '---'],
+            new Selection(0, 0, 0, 0),
+            ['1. $$x$$ and $$y$$', '===', '', '$$z$$', '---'],
+            new Selection(0, 3, 0, 3));
+    });
+
+    test("Single-line math and an unmatched delimiter do not hide later headings", () => {
+        return testCommand('markdown.extension.toc.addSecNumbers',
+            ['$$x$$.', '## A', '$$', '## B'],
+            new Selection(0, 0, 0, 0),
+            ['$$x$$.', '## 1. A', '$$', '## 2. B'],
+            new Selection(0, 0, 0, 0));
+    });
+
+    test("Keep headings between dollar signs when math is disabled", async () => {
+        const key = 'markdown.extension.math.enabled';
+        const previous = workspace.getConfiguration().inspect<boolean>(key)?.globalValue;
+        try {
+            await updateConfiguration({ config: [[key, false]] });
+            await testCommand('markdown.extension.toc.addSecNumbers',
+                ['# A', '$$', '## B', '$$', '# C'],
+                new Selection(0, 0, 0, 0),
+                ['# 1. A', '$$', '## 1.1. B', '$$', '# 2. C'],
+                new Selection(0, 0, 0, 0));
+        } finally {
+            await updateConfiguration({ config: [[key, previous]] });
+        }
     });
 
     test("Add section numbers", () => {
